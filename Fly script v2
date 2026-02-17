@@ -1,0 +1,177 @@
+--// Fly GUI Script (Blue + Glow + Minimize + Draggable)
+
+local player = game.Players.LocalPlayer
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+
+--// Create ScreenGui
+local gui = Instance.new("ScreenGui")
+gui.Name = "FlyGui"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+--// Main Frame
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 250, 0, 140)
+mainFrame.Position = UDim2.new(0.5, -125, 0.5, -70)
+mainFrame.BackgroundColor3 = Color3.fromRGB(20, 40, 90)
+mainFrame.BackgroundTransparency = 0
+mainFrame.BorderSizePixel = 0
+mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = gui
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 14)
+
+--// Glowing Side Frame
+local glowFrame = Instance.new("Frame")
+glowFrame.Size = UDim2.new(0, 6, 1, 0)
+glowFrame.Position = UDim2.new(0, 0, 0, 0)
+glowFrame.BackgroundColor3 = Color3.fromRGB(0, 120, 255)
+glowFrame.BorderSizePixel = 0
+glowFrame.Parent = mainFrame
+Instance.new("UICorner", glowFrame).CornerRadius = UDim.new(0, 3)
+
+--// Glow effect (neon)
+local glow = Instance.new("UIStroke")
+glow.Parent = glowFrame
+glow.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+glow.Thickness = 4
+glow.Color = Color3.fromRGB(0, 180, 255)
+glow.Transparency = 0.2
+glow.LineJoinMode = Enum.LineJoinMode.Round
+
+--// Minimize Button
+local minimizeButton = Instance.new("TextButton")
+minimizeButton.Size = UDim2.new(0, 30, 0, 30)
+minimizeButton.Position = UDim2.new(1, -35, 0, 5)
+minimizeButton.Text = "-"
+minimizeButton.BackgroundColor3 = Color3.fromRGB(30, 60, 140)
+minimizeButton.TextColor3 = Color3.new(1,1,1)
+minimizeButton.Parent = mainFrame
+Instance.new("UICorner", minimizeButton).CornerRadius = UDim.new(0, 6)
+
+--// Fly Button
+local flyButton = Instance.new("TextButton")
+flyButton.Size = UDim2.new(1, -30, 0, 55)
+flyButton.Position = UDim2.new(0, 15, 0, 45)
+flyButton.Text = "Fly: OFF"
+flyButton.BackgroundColor3 = Color3.fromRGB(0, 70, 170)
+flyButton.TextColor3 = Color3.new(1,1,1)
+flyButton.Parent = mainFrame
+Instance.new("UICorner", flyButton).CornerRadius = UDim.new(0, 10)
+
+--// Tween Helper
+local function tween(obj, goal, time)
+	local info = TweenInfo.new(time or 0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(obj, info, goal):Play()
+end
+
+--// Fade Functions
+local function minimize()
+	tween(mainFrame, {Size = UDim2.new(0, 250, 0, 40)})
+	tween(flyButton, {BackgroundTransparency = 1, TextTransparency = 1})
+end
+
+local function maximize()
+	tween(mainFrame, {Size = UDim2.new(0, 250, 0, 140)})
+	tween(flyButton, {BackgroundTransparency = 0, TextTransparency = 0})
+end
+
+--// Minimize Toggle
+local isMinimized = false
+minimizeButton.MouseButton1Click:Connect(function()
+	isMinimized = not isMinimized
+	if isMinimized then
+		minimizeButton.Text = "+"
+		minimize()
+	else
+		minimizeButton.Text = "-"
+		maximize()
+	end
+end)
+
+--// Draggable System
+local dragging = false
+local dragInput, mousePos, framePos
+
+mainFrame.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 
+	or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		mousePos = input.Position
+		framePos = mainFrame.Position
+		
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+
+mainFrame.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement 
+	or input.UserInputType == Enum.UserInputType.Touch then
+		dragInput = input
+	end
+end)
+
+UIS.InputChanged:Connect(function(input)
+	if input == dragInput and dragging then
+		local delta = input.Position - mousePos
+		local newPosition = UDim2.new(
+			framePos.X.Scale,
+			framePos.X.Offset + delta.X,
+			framePos.Y.Scale,
+			framePos.Y.Offset + delta.Y
+		)
+		tween(mainFrame, {Position = newPosition}, 0.08)
+	end
+end)
+
+--// Fly System
+local flying = false
+local bodyVelocity
+local bodyGyro
+local speed = 60
+local connection
+
+local function startFlying()
+	local character = player.Character or player.CharacterAdded:Wait()
+	local root = character:WaitForChild("HumanoidRootPart")
+
+	bodyVelocity = Instance.new("BodyVelocity")
+	bodyVelocity.MaxForce = Vector3.new(1e5,1e5,1e5)
+	bodyVelocity.Parent = root
+
+	bodyGyro = Instance.new("BodyGyro")
+	bodyGyro.MaxTorque = Vector3.new(1e5,1e5,1e5)
+	bodyGyro.Parent = root
+
+	connection = RunService.RenderStepped:Connect(function()
+		if flying then
+			bodyGyro.CFrame = workspace.CurrentCamera.CFrame
+			bodyVelocity.Velocity = workspace.CurrentCamera.CFrame.LookVector * speed
+		end
+	end)
+end
+
+local function stopFlying()
+	if connection then connection:Disconnect() end
+	if bodyVelocity then bodyVelocity:Destroy() end
+	if bodyGyro then bodyGyro:Destroy() end
+end
+
+flyButton.MouseButton1Click:Connect(function()
+	flying = not flying
+	if flying then
+		flyButton.Text = "Fly: ON"
+		flyButton.BackgroundColor3 = Color3.fromRGB(0, 120, 255)
+		startFlying()
+	else
+		flyButton.Text = "Fly: OFF"
+		flyButton.BackgroundColor3 = Color3.fromRGB(0, 70, 170)
+		stopFlying()
+	end
+end)
